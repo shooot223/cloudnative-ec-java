@@ -1,40 +1,69 @@
+# GitHubの「Actions」タブやPRのチェック欄に表示される名前
 name: CI - IaC
 
-# branches はPRの向き先。ワークフローだけの変更では起動しない。
 on:
   pull_request:
+    # PRのマージ先が develop または main の場合に対象とする。
     branches: [develop, main]
+
+    # 上記に加えて、iac/ 配下に変更がある場合だけ実行する。
     paths: ['iac/**']
 
+# GitHub Actionsのトークンには、ソースコードの読み取りだけを許可する。
 permissions:
   contents: read
 
+# 同じPRに修正を続けてpushした場合は、古い検証を中止して最新版を検証する。
+# PR番号ごとにグループを分けるため、別のPRの検証は中止されない。
 concurrency:
   group: ci-iac-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
+  # IaCコードを検証するジョブ。以下のstepsを上から順に実行する。
   verify:
+    # GitHubが用意するUbuntu環境で実行する。
     runs-on: ubuntu-latest
+
+    # ジョブ全体が20分を超えたら打ち切る。
     timeout-minutes: 20
+
+    # run: で指定するコマンドは、リポジトリ直下ではなく iac/ で実行する。
+    # gradlew と cdk.json が iac/ にあるため。
     defaults:
       run:
         working-directory: iac
+
     steps:
+      # 1. PRの検証対象コードをUbuntu環境に取得する。
       - uses: actions/checkout@v4
         with:
+          # 取得後のGit設定に認証情報を残さない。今回はpushしないため不要。
           persist-credentials: false
+
+      # 2. Javaで書いたCDKアプリをビルド・実行するため、JDK 21を用意する。
       - uses: actions/setup-java@v4
         with:
-          distribution: corretto
-          java-version: '21'
+          distribution: corretto  # JDKの配布元：Amazon Corretto
+          java-version: '21'      # 使用するJavaのバージョン
+
+      # 3. CDK CLIをnpxで実行するため、Node.jsを用意する。
+      #    IaCコードがJavaでも、CDK CLIの実行にはNode.jsを使う。
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
 
+      # 4. プロジェクト付属のGradle Wrapperで検証する。
+      #    check はテストなど、このプロジェクトに設定された検証タスクを実行する。
+      #    --no-daemon は、今回の実行後にGradleの常駐プロセスを残さない指定。
       - name: Gradle checks
         run: sh ./gradlew --no-daemon check
 
-      # AWSへのログイン、リソースの検索、デプロイは行わない。
+      # 5. JavaのIaC定義からCloudFormationテンプレートを生成できるか確認する。
+      #    npx --yes：必要なら指定パッケージを確認待ちなしで取得して実行する。
+      #    aws-cdk@2.1149.0：CDK CLIのバージョンを固定する。
+      #    synth：iac/cdk.json の設定に従ってCDKアプリを実行し、テンプレートを生成する。
+      #    --no-lookups：不足している設定値をAWSへ問い合わせて補完しない。
+      #    deploy や import は実行しないため、このステップで既存S3は変更されない。
       - name: Synthesize CloudFormation templates
         run: npx --yes aws-cdk@2.1149.0 synth --no-lookups
