@@ -11,15 +11,16 @@ public class CloudCartApp {
     public static void main(String[] args) {
         App app = new App();
 
+        // スタックで使う共通設定を、一度だけ作成する。
+        StackProps props = StackProps.builder().build();
+
         // このアプリで管理するストレージ用Stackを登録する。
-        // S3の具体的な設定はCloudCartStorageStackに任せる。
-        new CloudCartStorageStack(
-                app,
-                "CloudCartStorageStack",
-                StackProps.builder().build());
+        new CloudCartStorageStack(app, "CloudCartStorageStack", props);
+
+        // CloudFrontのデプロイスタックを登録する。
+        new CloudCartDeliveryStack(app, "CloudCartDeliveryStack", props);
 
         // Javaで定義した構成からCloudFormationテンプレートを生成する。
-        // この行でAWS上のバケットが作成・変更されるわけではない。
         app.synth();
     }
 }
