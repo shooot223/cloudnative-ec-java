@@ -1,0 +1,10 @@
+-- 新規環境用。既存環境ではapp.user.email-constraintを実際の制約名に合わせる。
+CREATE TABLE users (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    cognito_sub VARCHAR(128) NOT NULL CONSTRAINT uk_users_cognito_sub UNIQUE,
+    name VARCHAR(50) NOT NULL,
+    email VARCHAR(254) NOT NULL CONSTRAINT users_email_key UNIQUE,
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'DISABLED', 'PENDING')),
+    created_at TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
