@@ -93,7 +93,9 @@ class COM001_01RequestContextFilterTest {
         verify(chain, times(1)).doFilter(request, response);
         assertEquals(200, response.getStatus());
         assertEquals(body, response.getContentAsString());
-        verifyNoInteractions(errors, logs);
+        verifyNoInteractions(errors);
+        verify(logs, times(2)).request(anyString(), isNull(), isNull(), any(), any());
+        verifyNoMoreInteractions(logs);
     }
 
     @Test

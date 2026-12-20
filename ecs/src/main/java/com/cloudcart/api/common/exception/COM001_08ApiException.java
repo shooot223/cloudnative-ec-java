@@ -4,6 +4,16 @@ package com.cloudcart.api.common.exception;
 public final class COM001_08ApiException extends RuntimeException {
     /** 受付経路で利用する公開エラーコードと固定文言。 */
     public enum COM001_08ErrorCode {
+        IDENTITY_MISMATCH("会員情報を確認できませんでした。"),
+        MEMBER_PROFILE_INVALID("会員情報に不足または不正な項目があります。"),
+        MEMBER_CONFLICT("会員情報を登録できませんでした。"),
+        ACCOUNT_DISABLED("このアカウントでは会員機能を利用できません。"),
+        MEMBER_NOT_READY("会員情報の確認が必要です。"),
+        EMAIL_CONFIRMATION_REQUIRED("メールアドレスの確認を完了してください。"),
+        RATE_LIMIT_EXCEEDED("時間をおいて再度お試しください。"),
+        COGNITO_UNAVAILABLE("会員情報を確認できませんでした。時間をおいて再試行してください。"),
+        VALIDATION_ERROR("入力内容をご確認ください。"),
+        CURSOR_INVALID("続きの情報を取得できません。先頭から再読み込みしてください。"),
         INVALID_REQUEST("リクエストの内容が正しくありません。"),
         UNAUTHENTICATED("ログイン状態を確認できませんでした。再度ログインしてください。"),
         FORBIDDEN("この操作を実行する権限がありません。"),

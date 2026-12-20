@@ -2,6 +2,7 @@ package com.cloudcart.api.common.context;
 
 import com.cloudcart.api.common.exception.COM001_08ApiExceptionHandler;
 import com.cloudcart.api.common.logging.COM001_09ApplicationLogWriter;
+import com.cloudcart.api.common.exception.COM001_08ApiException.COM001_08ErrorCode;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -36,6 +37,8 @@ final class COM001_01RequestContextFilter extends OncePerRequestFilter {
             FilterChain chain) throws IOException {
         COM001_01RequestContext context = null;
         String step = "3.2";
+        long start = System.nanoTime();
+        boolean completed = false;
         try {
             // 外部の追跡IDには依存せず、再送時にも新しく採番する。
             context = new COM001_01RequestContext(ids.get().toString());
@@ -47,7 +50,9 @@ final class COM001_01RequestContextFilter extends OncePerRequestFilter {
 
             // 後続が生成した正常応答・業務エラーはそのまま返す。
             step = "3.4";
+            logs.request(context.requestId(), null, null, null, null);
             chain.doFilter(request, response);
+            completed = true;
         } catch (Exception failure) {
             // 確定済みの応答には追記しない。例外変換中の再失敗はコンテナに伝える。
             if (response.isCommitted()) {
@@ -56,8 +61,18 @@ final class COM001_01RequestContextFilter extends OncePerRequestFilter {
                 errors.handleFilterFailure(failure, context, step, request, response);
             }
         } finally {
-            // スレッド再利用に備え、この機能が管理するキーだけを解除する。
-            MDC.remove(COM001_01RequestContext.MDC_KEY);
+            try {
+                if (step.equals("3.4")) {
+                    var code = request.getAttribute("ec.errorCode") instanceof COM001_08ErrorCode error
+                            ? error : completed ? null : COM001_08ErrorCode.INTERNAL_ERROR;
+                    String function = request.getAttribute("ec.functionId") instanceof String id ? id : null;
+                    logs.request(context.requestId(), function, code, response.getStatus(),
+                            (System.nanoTime() - start) / 1_000_000);
+                }
+            } finally {
+                // 終了情報を取得できない場合も追跡IDを必ず解除する。
+                MDC.remove(COM001_01RequestContext.MDC_KEY);
+            }
         }
     }
 }
