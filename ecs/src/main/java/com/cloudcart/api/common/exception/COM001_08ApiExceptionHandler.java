@@ -9,9 +9,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Locale;
+import org.springframework.dao.TransientDataAccessException;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -59,7 +63,7 @@ public class COM001_08ApiExceptionHandler {
         while (cause instanceof ServletException && cause.getCause() != null) {
             cause = cause.getCause();
         }
-        var code = cause instanceof COM001_08ApiException api ? api.code : COM001_08ErrorCode.INTERNAL_ERROR;
+        var code = classify(cause);
         logs.recordFailure(context, step, code.name());
         String id = context == null ? "unavailable" : context.requestId();
         var body = responses.failure(id, code.name(), code.message);
@@ -82,5 +86,30 @@ public class COM001_08ApiExceptionHandler {
         response.setHeader("Cache-Control", "no-store");
         response.setContentLength(bytes.length);
         response.getOutputStream().write(bytes);
+    }
+
+    /**
+     * 分類済みの例外と一時的なDB障害を判別する。<br>
+     * 検索タイムアウトや接続障害がラップされている場合は原因例外も確認する。
+     *
+     * @param failure Servletのラッパーを除いた例外
+     * @return 利用者に返すエラー分類
+     */
+    private COM001_08ErrorCode classify(Throwable failure) {
+        if (failure instanceof COM001_08ApiException api) {
+            return api.code;
+        }
+        // PostgreSQLの接続例外（08系）と検索のキャンセル・タイムアウトを識別する。
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof CannotGetJdbcConnectionException || cause instanceof TransientDataAccessException
+                    || cause instanceof SQLTimeoutException) {
+                return COM001_08ErrorCode.SERVICE_UNAVAILABLE;
+            }
+            if (cause instanceof SQLException sql && sql.getSQLState() != null
+                    && (sql.getSQLState().startsWith("08") || "57014".equals(sql.getSQLState()))) {
+                return COM001_08ErrorCode.SERVICE_UNAVAILABLE;
+            }
+        }
+        return COM001_08ErrorCode.INTERNAL_ERROR;
     }
 }
